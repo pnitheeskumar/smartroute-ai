@@ -25,6 +25,6 @@ services:
       - key: GMAIL_SMTP_PORT
         value: "587"
       - key: GMAIL_SMTP_USER
-        sync: false
+        value: ""
       - key: GMAIL_SMTP_APP_PASSWORD
-        sync: false
+        value: ""
