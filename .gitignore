@@ -1,0 +1,28 @@
+# Environment
+.env
+.logs/
+
+# Local SQLite database
+*.db
+*.db-shm
+*.db-wal
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+backend/SmartRouteAI.Api/ML/delay_model.zip
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

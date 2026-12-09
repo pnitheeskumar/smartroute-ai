@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@layer base {
+  :root {
+    --sr-bg: #0a0a0b;
+    --sr-surface: #141416;
+    --sr-surface-2: #1c1c20;
+    --sr-border: #27272a;
+    --sr-gold: #ffb500;
+    --sr-orange: #f97316;
+    --sr-text: #fafafa;
+    --sr-muted: #a1a1aa;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #0a0a0b;
+    color: #fafafa;
+  }
+
+  .safe-area-shell {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  input,
+  select,
+  textarea {
+    color-scheme: dark;
+  }
+}
+
+/* Dark enterprise scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a0a0b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* MapLibre dark control styling */
+.maplibregl-ctrl-group {
+  background: #141416 !important;
+  border: 1px solid #27272a !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid #27272a !important;
+}
+
+.maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 11px !important;
+  background: rgba(20, 20, 22, 0.88) !important;
+  color: #a1a1aa !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: #ffb500 !important;
+}

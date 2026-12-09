@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SmartRouteAI.Api/SmartRouteAI.Api.csproj" />
+  <Project Path="SmartRouteAI.Tests/SmartRouteAI.Tests.csproj" />
+</Solution>

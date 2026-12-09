@@ -1,0 +1,16 @@
+.git
+.github
+.idea
+.vscode
+.logs
+.env
+node_modules
+**/bin
+**/obj
+**/dist
+**/.vite
+frontend/android
+**/*.db
+**/*.db-shm
+**/*.db-wal
+backend/SmartRouteAI.Api/ML/delay_model.zip

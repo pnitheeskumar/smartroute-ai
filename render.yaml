@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: smartroute-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__DefaultConnection
+        value: Data Source=/tmp/smartroute.db
+      - key: DOTNET_GCHeapHardLimit
+        value: "0x19000000"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ISSUER
+        value: SmartRouteAI
+      - key: JWT_AUDIENCE
+        value: SmartRouteAI.Client
+      - key: GMAIL_SMTP_HOST
+        value: smtp.gmail.com
+      - key: GMAIL_SMTP_PORT
+        value: "587"
+      - key: GMAIL_SMTP_USER
+        sync: false
+      - key: GMAIL_SMTP_APP_PASSWORD
+        sync: false

@@ -1,0 +1,83 @@
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    container_name: smartroute-mssql
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD:?SA_PASSWORD must be set in .env}"
+      MSSQL_PID: "${MSSQL_PID:-Express}"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    networks:
+      - smartroute_net
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 25s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: smartroute-api:latest
+    container_name: smartroute-api
+    restart: unless-stopped
+    depends_on:
+      mssql:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Server=mssql,1433;Database=SmartRouteAI;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set in .env}"
+      JWT_ISSUER: "${JWT_ISSUER:-SmartRouteAI}"
+      JWT_AUDIENCE: "${JWT_AUDIENCE:-SmartRouteAI.Client}"
+      FRONTEND_URL: "${FRONTEND_URL:-http://localhost}"
+      GMAIL_SMTP_HOST: "${GMAIL_SMTP_HOST:-smtp.gmail.com}"
+      GMAIL_SMTP_PORT: "${GMAIL_SMTP_PORT:-587}"
+      GMAIL_SMTP_USER: "${GMAIL_SMTP_USER:-}"
+      GMAIL_SMTP_APP_PASSWORD: "${GMAIL_SMTP_APP_PASSWORD:-}"
+    volumes:
+      - api_ml:/app/ML
+    networks:
+      - smartroute_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: smartroute-web:latest
+    container_name: smartroute-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-80}:80"
+    networks:
+      - smartroute_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  mssql_data:
+    driver: local
+  api_ml:
+    driver: local
+
+networks:
+  smartroute_net:
+    driver: bridge
