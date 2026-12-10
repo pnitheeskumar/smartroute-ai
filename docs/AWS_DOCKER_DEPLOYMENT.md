@@ -76,11 +76,9 @@ Open `http://<EC2_PUBLIC_IP>` in your browser.
 
 ---
 
-## 5. Automated CI/CD with GitHub Actions
+## 5. Optional: Automated CI/CD with GitHub Actions
 
-Workflow file: [`.github/workflows/deploy-aws-ec2.yml`](../.github/workflows/deploy-aws-ec2.yml)
-
-In your GitHub repository go to **Settings → Secrets and variables → Actions** and add:
+If you add a GitHub Actions workflow (e.g. `.github/workflows/deploy-aws-ec2.yml`), add these repository secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Value |
 | --- | --- |
@@ -89,8 +87,8 @@ In your GitHub repository go to **Settings → Secrets and variables → Actions
 | `EC2_SSH_KEY` | Full contents of your EC2 `.pem` private key |
 | `EC2_APP_DIR` | `/opt/smartroute` |
 
-Every push to `main` will:
-1. Run `dotnet test backend` and `npm run build --prefix frontend`
+A typical workflow will:
+1. Run `dotnet test backend`, `npm test --prefix frontend`, and `npm run build --prefix frontend`
 2. Sync files to EC2 (preserving `.env` on the server)
 3. Rebuild and restart the Docker Compose stack via `deploy/deploy-ec2.sh`
 
