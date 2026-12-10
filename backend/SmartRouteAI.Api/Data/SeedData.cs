@@ -74,6 +74,7 @@ public static class SeedData
     {
         if (await db.Users.AnyAsync())
         {
+            await EnsureCustomCustomerDeliveryAsync(db, logger);
             return;
         }
 
@@ -414,6 +415,120 @@ public static class SeedData
         );
 
         await db.SaveChangesAsync();
+
+        await EnsureCustomCustomerDeliveryAsync(db, logger);
+    }
+
+    /// <summary>
+    /// Ensures the dedicated customer account (99230041158@klu.ac.in) and active multi-modal
+    /// delivery (SR-2026-9923) exist on both fresh and previously initialized databases.
+    /// </summary>
+    private static async Task EnsureCustomCustomerDeliveryAsync(AppDbContext db, ILogger? logger = null)
+    {
+        const string targetEmail = "99230041158@klu.ac.in";
+        const string targetTrackingId = "SR-2026-9923";
+
+        var customer = await db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == targetEmail);
+        if (customer is null)
+        {
+            customer = new User
+            {
+                FullName = "Nithees Kumar",
+                Email = targetEmail,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo@1234", workFactor: 10),
+                Role = "Customer",
+                CreatedAt = DateTime.UtcNow.AddDays(-2)
+            };
+            db.Users.Add(customer);
+            await db.SaveChangesAsync();
+            logger?.LogInformation("Seeded customer account {Email}.", targetEmail);
+        }
+
+        if (await db.Shipments.AnyAsync(s => s.TrackingId == targetTrackingId))
+        {
+            return;
+        }
+
+        var truck = await db.Transports.FirstOrDefaultAsync(t => t.Callsign == "TRK-IN-204")
+                    ?? await db.Transports.FirstOrDefaultAsync(t => t.Type == "Truck");
+        var flight = await db.Transports.FirstOrDefaultAsync(t => t.Callsign == "FLT-SR-706")
+                     ?? await db.Transports.FirstOrDefaultAsync(t => t.Type == "Flight");
+        if (truck is null) return;
+
+        var shipment = new Shipment
+        {
+            TrackingId = targetTrackingId,
+            CustomerId = customer.Id,
+            OriginName = "Mumbai Port Hub, IN",
+            DestinationName = flight is not null ? "Dubai World Central, AE" : "Pune Chakan Hub, IN",
+            WeightKg = 640,
+            Status = "InTransit",
+            EstimatedDeliveryUtc = DateTime.UtcNow.AddHours(18),
+            CustomerAvailability = "Weekdays 09:00 - 19:00 IST (Gate 2)",
+            CreatedAt = DateTime.UtcNow.AddHours(-1)
+        };
+        db.Shipments.Add(shipment);
+        await db.SaveChangesAsync();
+
+        var leg1 = new ShipmentLeg
+        {
+            ShipmentId = shipment.Id,
+            LegOrder = 1,
+            TransportId = truck.Id,
+            OriginName = "Mumbai Port Hub, IN",
+            OriginLat = 18.949,
+            OriginLng = 72.949,
+            DestName = "Pune Chakan Hub, IN",
+            DestLat = 18.520,
+            DestLng = 73.856,
+            RoutePolylineJson = Poly((72.949, 18.949), (73.055, 19.019), (73.210, 18.880), (73.405, 18.755), (73.680, 18.670), (73.856, 18.520)),
+            Status = "EnRoute",
+            StartedAt = DateTime.UtcNow.AddHours(-1)
+        };
+        db.ShipmentLegs.Add(leg1);
+
+        if (flight is not null)
+        {
+            db.ShipmentLegs.Add(new ShipmentLeg
+            {
+                ShipmentId = shipment.Id,
+                LegOrder = 2,
+                TransportId = flight.Id,
+                OriginName = "Mumbai Cargo Terminal, IN",
+                OriginLat = 19.089,
+                OriginLng = 72.865,
+                DestName = "Dubai World Central, AE",
+                DestLat = 25.253,
+                DestLng = 55.365,
+                RoutePolylineJson = FlightArc((72.865, 19.089), (55.365, 25.253)),
+                Status = "Pending"
+            });
+        }
+
+        db.DelayPredictions.Add(new DelayPrediction
+        {
+            ShipmentId = shipment.Id,
+            TransportId = truck.Id,
+            DelayRiskPercent = 24.5,
+            PredictedStatus = "OnTime",
+            UpdatedEtaUtc = shipment.EstimatedDeliveryUtc,
+            ReasonsJson = "[\"Nominal NH-48 expressway traffic\",\"Clear western ghat weather telemetry\"]",
+            RecommendedActionsJson = "[\"Maintain current expressway corridor\",\"Pre-clear airport transfer slot\"]",
+            CalculatedAt = DateTime.UtcNow.AddMinutes(-15)
+        });
+
+        db.NotificationLogs.Add(new NotificationLog
+        {
+            UserId = customer.Id,
+            ShipmentId = shipment.Id,
+            Channel = "Email",
+            EventType = "Dispatched",
+            Message = $"Shipment {targetTrackingId} dispatched from Mumbai Port Hub via {truck.Callsign}. Delay alerts active for {targetEmail}.",
+            SentAt = DateTime.UtcNow.AddMinutes(-30)
+        });
+
+        await db.SaveChangesAsync();
+        logger?.LogInformation("Seeded delivery {TrackingId} for customer {Email}.", targetTrackingId, targetEmail);
     }
 
     /// <summary>

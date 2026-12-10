@@ -376,6 +376,17 @@ public class ShipmentController : ControllerBase
             var msg = $"Shipment {shipment.TrackingId} status updated to {shipment.Status}" +
                       (string.IsNullOrWhiteSpace(req.Reason) ? "." : $": {req.Reason}");
             await _smsService.SendSmsAsync(shipment.CustomerId, shipment.Id, eventType, msg);
+
+            if (shipment.Status is "Delayed" or "Delivered" && !string.IsNullOrWhiteSpace(shipment.Customer.Email))
+            {
+                await _emailService.SendNotificationEmailAsync(
+                    shipment.CustomerId,
+                    shipment.Customer.Email,
+                    shipment.Id,
+                    eventType,
+                    $"SmartRoute AI {eventType} Update — {shipment.TrackingId}",
+                    $"<p>{System.Net.WebUtility.HtmlEncode(msg)}</p><p>Estimated Delivery: {shipment.EstimatedDeliveryUtc:u}</p>");
+            }
         }
 
         return Ok(shipment.ToDto());

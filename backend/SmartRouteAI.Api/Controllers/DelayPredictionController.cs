@@ -16,11 +16,19 @@ public class DelayPredictionController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IDelayPredictionService _predictor;
+    private readonly IEmailService _emailService;
+    private readonly ISmsService _smsService;
 
-    public DelayPredictionController(AppDbContext db, IDelayPredictionService predictor)
+    public DelayPredictionController(
+        AppDbContext db,
+        IDelayPredictionService predictor,
+        IEmailService emailService,
+        ISmsService smsService)
     {
         _db = db;
         _predictor = predictor;
+        _emailService = emailService;
+        _smsService = smsService;
     }
 
     [HttpGet("shipment/{id:int}")]
@@ -85,7 +93,34 @@ public class DelayPredictionController : ControllerBase
             };
             _db.DelayPredictions.Add(entity);
             await _db.SaveChangesAsync();
-            return Ok(entity.ToDto());
+
+            var dto = entity.ToDto()!;
+            if (dto.PredictedStatus is "AtRisk" or "Delayed")
+            {
+                var shipment = await _db.Shipments
+                    .Include(s => s.Customer)
+                    .FirstOrDefaultAsync(s => s.Id == request.ShipmentId.Value);
+                var transport = await _db.Transports
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Id == request.TransportId.Value);
+
+                if (shipment?.Customer is not null && !string.IsNullOrWhiteSpace(shipment.Customer.Email))
+                {
+                    var callsign = transport?.Callsign ?? $"TR-{request.TransportId.Value}";
+                    var headline = $"Delay prediction alert for shipment {shipment.TrackingId} ({shipment.OriginName} → {shipment.DestinationName}).";
+                    await _smsService.SendSmsAsync(shipment.CustomerId, shipment.Id, "Delayed", $"{headline} Risk: {dto.DelayRiskPercent:F1}%.");
+                    await _emailService.SendDelayPredictionEmailAsync(
+                        shipment.CustomerId,
+                        shipment.Customer.Email,
+                        shipment.Id,
+                        shipment.TrackingId,
+                        callsign,
+                        headline,
+                        dto);
+                }
+            }
+
+            return Ok(dto);
         }
 
         return Ok(result);

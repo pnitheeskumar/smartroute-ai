@@ -1364,6 +1364,10 @@ public class TransportSimulationService : BackgroundService, ISimulationCoordina
 
         if (!initialSeed && (clearedAgents.Count > 0 || startedAgents.Count > 0))
         {
+            using var alertScope = _scopeFactory.CreateScope();
+            var emailSvc = alertScope.ServiceProvider.GetRequiredService<IEmailService>();
+            var smsSvc = alertScope.ServiceProvider.GetRequiredService<ISmsService>();
+
             foreach (var agent in startedAgents.Where(a => a.IsPersistent || a.ActiveShipmentId.HasValue).Take(5))
             {
                 await _hubContext.Clients.All.SendAsync("ReceiveDelayAlert", new
@@ -1375,6 +1379,26 @@ public class TransportSimulationService : BackgroundService, ISimulationCoordina
                     zoneType = agent.ActiveHazardType,
                     prediction = agent.LatestPrediction
                 }, ct);
+            }
+
+            foreach (var agent in startedAgents.Where(a =>
+                         a.ActiveShipmentId.HasValue &&
+                         a.CustomerId.HasValue &&
+                         !string.IsNullOrWhiteSpace(a.CustomerEmail) &&
+                         a.LatestPrediction is not null))
+            {
+                var pred = agent.LatestPrediction!;
+                var trackingId = agent.ActiveTrackingId ?? $"SHP-{agent.ActiveShipmentId}";
+                var headline = $"Delay predicted for {trackingId}: {agent.ActiveHazardType ?? "Corridor Hazard"} — {agent.ActiveHazardReason ?? "Route disruption detected"}.";
+                await smsSvc.SendSmsAsync(agent.CustomerId!.Value, agent.ActiveShipmentId, "Delayed", $"{headline} Risk: {pred.DelayRiskPercent:F1}%.");
+                await emailSvc.SendDelayPredictionEmailAsync(
+                    agent.CustomerId.Value,
+                    agent.CustomerEmail!,
+                    agent.ActiveShipmentId!.Value,
+                    trackingId,
+                    agent.Callsign,
+                    headline,
+                    pred);
             }
 
             await _hubContext.Clients.All.SendAsync("ReceiveRouteRefresh", ct);
@@ -1470,15 +1494,17 @@ public class TransportSimulationService : BackgroundService, ISimulationCoordina
 
             if (agent.CustomerId.HasValue && !string.IsNullOrWhiteSpace(agent.CustomerEmail))
             {
-                var msg = $"Delay Alert for {agent.ActiveTrackingId}: {agent.Callsign} encountered a {zone.Type} zone. ML.NET delay risk: {pred.DelayRiskPercent:F1}%.";
+                var trackingId = agent.ActiveTrackingId ?? $"SHP-{agent.ActiveShipmentId}";
+                var msg = $"Delay Alert for {trackingId}: {agent.Callsign} encountered a {zone.Type} zone. ML.NET delay risk: {pred.DelayRiskPercent:F1}%.";
                 await smsSvc.SendSmsAsync(agent.CustomerId.Value, agent.ActiveShipmentId, "Delayed", msg);
-                await emailSvc.SendNotificationEmailAsync(
+                await emailSvc.SendDelayPredictionEmailAsync(
                     agent.CustomerId.Value,
                     agent.CustomerEmail,
                     agent.ActiveShipmentId,
-                    "Delayed",
-                    $"SmartRoute AI Delay Advisory — {agent.ActiveTrackingId}",
-                    $"<p>{msg}</p><p>Updated ETA: {pred.UpdatedEtaUtc:u}</p>");
+                    trackingId,
+                    agent.Callsign,
+                    msg,
+                    pred);
             }
         }
     }

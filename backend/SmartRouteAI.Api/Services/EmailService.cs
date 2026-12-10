@@ -11,6 +11,14 @@ namespace SmartRouteAI.Api.Services;
 public interface IEmailService
 {
     Task SendNotificationEmailAsync(int userId, string toEmail, int? shipmentId, string eventType, string subject, string htmlBody);
+    Task SendDelayPredictionEmailAsync(
+        int userId,
+        string toEmail,
+        int? shipmentId,
+        string trackingId,
+        string carrierCallsign,
+        string headline,
+        DelayPredictionDto prediction);
 }
 
 public class EmailService : IEmailService
@@ -88,6 +96,34 @@ public class EmailService : IEmailService
         }
 
         await _hubContext.Clients.Group($"user:{userId}").SendAsync("ReceiveNotification", log.ToDto());
+    }
+
+    public Task SendDelayPredictionEmailAsync(
+        int userId,
+        string toEmail,
+        int? shipmentId,
+        string trackingId,
+        string carrierCallsign,
+        string headline,
+        DelayPredictionDto prediction)
+    {
+        var reasonsHtml = prediction.Reasons.Count > 0
+            ? string.Join("", prediction.Reasons.Select(r => $"<li>{System.Net.WebUtility.HtmlEncode(r)}</li>"))
+            : "<li>Corridor telemetry advisory</li>";
+        var actionsHtml = prediction.RecommendedActions.Count > 0
+            ? string.Join("", prediction.RecommendedActions.Select(a => $"<li>{System.Net.WebUtility.HtmlEncode(a)}</li>"))
+            : "<li>Dispatch monitoring active</li>";
+
+        var subject = $"SmartRoute AI Delay Alert ({prediction.PredictedStatus} · {prediction.DelayRiskPercent:F1}%) — {trackingId}";
+        var htmlBody =
+            $"<p><strong>{System.Net.WebUtility.HtmlEncode(headline)}</strong></p>" +
+            $"<p>Carrier: <strong>{System.Net.WebUtility.HtmlEncode(carrierCallsign)}</strong> · " +
+            $"ML.NET Delay Risk: <strong>{prediction.DelayRiskPercent:F1}% ({System.Net.WebUtility.HtmlEncode(prediction.PredictedStatus)})</strong><br/>" +
+            $"Updated ETA: <strong>{prediction.UpdatedEtaUtc:u}</strong></p>" +
+            $"<p><strong>Detected Factors:</strong></p><ul>{reasonsHtml}</ul>" +
+            $"<p><strong>Recommended Actions:</strong></p><ul>{actionsHtml}</ul>";
+
+        return SendNotificationEmailAsync(userId, toEmail, shipmentId, "Delayed", subject, htmlBody);
     }
 
     private static string StripTags(string html)

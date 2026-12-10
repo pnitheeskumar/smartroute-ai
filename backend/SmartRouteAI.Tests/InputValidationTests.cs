@@ -238,4 +238,40 @@ public class InputValidationIntegrationTests : IClassFixture<SmartRouteWebFactor
             new DriverIncidentRequest(1, "Meteor", 0.8, 100));
         await AssertBadRequestWithMessageAsync(badIncidentType);
     }
+
+    [Fact]
+    public async Task CustomCustomerDelivery_LogsEmailNotificationOnDelayPrediction()
+    {
+        var token = await AuthenticateAsAsync("99230041158@klu.ac.in", "Demo@1234");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var shipments = await _client.GetFromJsonAsync<List<ShipmentDto>>("/api/shipment");
+        Assert.NotNull(shipments);
+        var target = Assert.Single(shipments!, s => s.TrackingId == "SR-2026-9923");
+        Assert.Equal("99230041158@klu.ac.in", target.CustomerEmail);
+        Assert.NotEmpty(target.Legs);
+
+        var activeLeg = target.Legs[0];
+        var predictResp = await _client.PostAsJsonAsync("/api/delayprediction/predict",
+            new PredictDelayRequest(
+                ShipmentId: target.Id,
+                TransportId: activeLeg.TransportId,
+                TransportType: activeLeg.TransportType,
+                DistanceKm: 1200,
+                TrafficOrCongestionIndex: 0.92,
+                WeatherSeverity: 0.88,
+                CargoWeightKg: target.WeightKg,
+                TimeOfDayHour: 18,
+                StopsRemaining: 5,
+                OperatorExperienceYears: 1));
+        Assert.Equal(HttpStatusCode.OK, predictResp.StatusCode);
+
+        var pred = await predictResp.Content.ReadFromJsonAsync<DelayPredictionDto>();
+        Assert.NotNull(pred);
+        Assert.Contains(pred!.PredictedStatus, new[] { "AtRisk", "Delayed" });
+
+        var notifs = await _client.GetFromJsonAsync<List<NotificationDto>>($"/api/notification/shipment/{target.Id}");
+        Assert.NotNull(notifs);
+        Assert.Contains(notifs!, n => n.Channel == "Email" && n.EventType == "Delayed" && n.Message.Contains("SR-2026-9923"));
+    }
 }
